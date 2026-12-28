@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Diqqat — Pomodoro va odatlar</title>
+<meta name="claude:search" content="O‘zbek tilidagi Pomodoro taymer va odatlar kuzatuvchisi. Fokus seanslarini boshlaysiz, ketma-ket kunlar va darajani ko‘rasiz, odatlarni belgilaysiz.">
+<style>
+:root{--bg:#f3f4fb;--card:#fff;--tx:#1b1d2e;--mu:#6b6f86;--ac:#4b4ddb;--on:#fff;--ln:#e1e3f0;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#11121c;--card:#1b1d2b;--tx:#eef0fa;--mu:#9a9db5;--ac:#8c8eff;--on:#11121c;--ln:#2c2f43;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#11121c;--card:#1b1d2b;--tx:#eef0fa;--mu:#9a9db5;--ac:#8c8eff;--on:#11121c;--ln:#2c2f43;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:16px 16px 96px}
+h1{font-size:22px;margin:4px 0 14px}
+.c{background:var(--card);border-radius:20px;padding:16px;margin-bottom:12px}
+.r{display:flex;gap:8px;align-items:center}.r>*{flex:1}
+button,input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px;min-width:0}
+button.on{background:var(--ac);color:var(--on);border-color:var(--ac);font-weight:600}
+.ring{width:240px;height:240px;border-radius:50%;margin:18px auto;display:grid;place-items:center}
+.ring div{width:214px;height:214px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:54px;font-weight:700;font-variant-numeric:tabular-nums}
+small{color:var(--mu)}b.big{display:block;font-size:26px}
+.g{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;gap:3px;margin:12px 0}
+.g i{aspect-ratio:1;border-radius:3px;background:var(--ln)}.g i.d{background:var(--ac)}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));display:flex;gap:8px}
+nav button{flex:1}[hidden]{display:none!important}
+</style></head><body><main>
+<section id="t"><h1>Diqqat</h1>
+<div class="r" id="modes"></div>
+<div class="ring" id="ring"><div id="time"></div></div>
+<input id="task" placeholder="Nima ustida ishlaysiz?" style="width:100%;margin-bottom:8px">
+<div class="r"><button class="on" id="go"></button><button id="reset">Qaytadan</button></div>
+<p><small>Telefon ekrani o‘chsa, signal kechikishi mumkin. Vaqt hisobi saqlanadi.</small></p></section>
+<section id="s" hidden><h1>Natijalar</h1><div id="stats"></div></section>
+<section id="h" hidden><h1>Odatlar</h1>
+<div class="r" style="margin-bottom:12px"><input id="hn" placeholder="Yangi odat" style="flex:3"><button class="on" id="add">Qo‘shish</button></div><div id="list"></div></section>
+</main>
+<nav><button data-v="t" class="on">Taymer</button><button data-v="s">Natijalar</button><button data-v="h">Odatlar</button></nav>
+<script>
+const $=id=>document.getElementById(id),M=[['Fokus',25],['Tanaffus',5],['Uzun dam',15]];
+let S={m:0,end:0,left:1500,log:[],hab:[]};
+try{Object.assign(S,JSON.parse(localStorage.getItem('diqqat'))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem('diqqat',JSON.stringify(S))}catch(e){}};
+const key=(n=0)=>{const d=new Date();d.setDate(d.getDate()-n);return d.toLocaleDateString('sv')};
+const streak=has=>{let n=has(key())?0:1,c=0;while(has(key(n))){c++;n++}return c};
+const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text||'';if(cls)e.className=cls;return e};
+let ac,lock;
+function beep(){try{for(let i=0;i<3;i++){const o=ac.createOscillator();o.connect(ac.destination);o.frequency.value=880;o.start(ac.currentTime+i*.4);o.stop(ac.currentTime+i*.4+.25)}}catch(e){}try{navigator.vibrate([300,150,300])}catch(e){}}
+function mode(i){S.m=i;S.end=0;S.left=M[i][1]*60;save();draw()}
+function draw(){
+ let left=S.end?Math.max(0,Math.ceil((S.end-Date.now())/1000)):S.left;
+ if(S.end&&!left){if(!S.m)S.log.push({d:new Date(S.end).toLocaleDateString('sv'),t:$('task').value.trim()||'Fokus seansi'});beep();mode(S.m?0:1);stats();return}
+ const tot=M[S.m][1]*60;
+ $('time').textContent=String(left/60|0).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+ $('ring').style.background=`conic-gradient(var(--ac) ${(1-left/tot)*360}deg,var(--ln) 0)`;
+ $('go').textContent=S.end?'Pauza':'Boshlash';
+ [...$('modes').children].forEach((b,i)=>b.className=i==S.m?'on':'');
+}
+function stats(){
+ const n=S.log.length,lvl=(n/10|0)+1,need=10-n%10,days=new Set(S.log.map(x=>x.d));
+ const week=S.log.filter(x=>[0,1,2,3,4,5,6].some(i=>key(i)==x.d)).length;
+ let eta='Bir necha seansdan keyin taxmin chiqadi';
+ if(week){const d=new Date();d.setDate(d.getDate()+Math.ceil(need/(week/7)));eta=`${lvl+1}-darajaga taxminan ${d.toLocaleDateString('ru')} kuni yetasiz`}
+ const box=$('stats');box.textContent='';
+ const card=(a,b)=>{const c=el('div','','c');c.append(el('small',a),el('b',b,'big'));box.append(c);return c};
+ card('Ketma-ket kunlar',streak(k=>days.has(k))+' kun');
+ card('Bugun',S.log.filter(x=>x.d==key()).length+' seans');
+ card('Daraja',lvl+'-daraja').append(el('small',`Yana ${need} seans. ${eta}.`));
+ const c=card('So‘nggi seanslar',n?'':'Hali yo‘q');
+ S.log.slice(-5).reverse().forEach(x=>c.append(el('p',x.t+' · '+x.d)));
+}
+function habits(){
+ const box=$('list');box.textContent='';
+ S.hab.forEach((h,i)=>{
+  const c=el('div','','c'),done=h.days.includes(key()),g=el('div','','g');
+  c.append(el('b',h.n),el('br'),el('small',streak(k=>h.days.includes(k))+' kun ketma-ket'));
+  for(let d=83;d>=0;d--)g.append(el('i','',h.days.includes(key(d))?'d':''));
+  const r=el('div','','r'),a=el('button',done?'Bajarildi ✓':'Bugun bajardim',done?'on':''),x=el('button','O‘chirish');
+  a.onclick=()=>{h.days=done?h.days.filter(k=>k!=key()):[...h.days,key()];save();habits()};
+  x.onclick=()=>{if(x.dataset.ok){S.hab.splice(i,1);save();habits()}else{x.dataset.ok=1;x.textContent='Aniqmi?'}};
+  r.append(a,x);c.append(g,r);box.append(c);
+ });
+}
+M.forEach((m,i)=>{const b=el('button',m[0]);b.onclick=()=>mode(i);$('modes').append(b)});
+$('go').onclick=async()=>{
+ if(S.end){S.left=Math.max(0,Math.ceil((S.end-Date.now())/1000));S.end=0}
+ else{try{ac=ac||new AudioContext();ac.resume()}catch(e){}S.end=Date.now()+S.left*1000;try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
+ save();draw()};
+$('reset').onclick=()=>mode(S.m);
+$('add').onclick=()=>{const n=$('hn').value.trim();if(n){S.hab.push({n,days:[]});$('hn').value='';save();habits()}};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(o=>{o.className=o==b?'on':'';$(o.dataset.v).hidden=o!=b});stats();habits()});
+draw();stats();habits();setInterval(draw,500);
+</script></body></html>
